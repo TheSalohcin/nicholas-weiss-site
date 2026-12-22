@@ -62,6 +62,10 @@ header{display:flex;align-items:flex-start;gap:12px;border-bottom:1px solid #2b2
   filter:drop-shadow(0 2px 0 rgba(0,0,0,.6))}
 .tile svg{display:block;width:100%;height:100%}
 .tile.sel{outline:2px solid var(--sig6);outline-offset:1px;z-index:5}
+body.rot .tile.sel::after{content:"\21BB";position:absolute;right:3px;bottom:1px;font-size:20px;line-height:1;
+  color:var(--sig6);text-shadow:0 0 3px #000,0 0 6px #000;pointer-events:none;z-index:6}
+.rotnote{margin:8px 0 2px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--sig6)}
+.rotnote.off{font-size:10px;color:#6f7a6c}
 .tile.locked{cursor:not-allowed}
 .tile.lift{opacity:.2}
 .tile.pop{animation:pop .28s cubic-bezier(.2,1.6,.4,1)}
@@ -236,7 +240,8 @@ button.act{background:var(--sig6);color:#12100a;border-color:var(--sig6)}
       3. The outside of the frame must be <b>dead static</b> — signal can't run off the tape.<br>
       4. Frames <b style="color:#b08a4d">burned into the tape</b> can't be moved. Start there.<br>
       5. Place a frame right and it stops being paper — the broadcast <b style="color:var(--sig1)">tunes in</b> through it.<br>
-      6. Something else lives on this tape. It is fine. It is friendly. Ignore it.
+      6. Some tapes let you <b style="color:var(--sig6)">rotate</b> frames: tap a selected frame again, or press <b>R</b>, to turn it.<br>
+      7. Something else lives on this tape. It is fine. It is friendly. Ignore it.
     </p>
     <div id="guide"></div>
     <div class="rule"></div>
@@ -251,6 +256,7 @@ button.act{background:var(--sig6);color:#12100a;border-color:var(--sig6)}
     <p class="tag" id="cardTag">—</p>
     <div class="rule"></div>
     <p class="stats" id="cardMeta">—</p>
+    <p class="rotnote" id="cardRot"></p>
     <div class="opts">
       <button id="tPurist">Tune-in: on</button>
       <button id="tSound2">Sound: on</button>
@@ -611,6 +617,7 @@ function newGame(level,seed){
   if(!P){L=Object.assign({},L,{W:4,H:4,C:5});P=makePuzzle(L,seed+7);}
   artId=L.endless?((stage%8)+1):L.n;
   board=new Array(P.W*P.H).fill(null);
+  document.body.classList.toggle("rot",!!P.rot);
   tray=[];hintsUsed=0;misplaced=0;undoStack=[];sel=null;prevTuned=0;charges=1;
   grimCatches=0;bumpersShown=0;paused=false;
   const lockedTiles={};
@@ -959,7 +966,7 @@ function toTray(from){
 function rotate(ref){
   if(!P.rot)return;const obj=tileAt(ref);if(!obj)return;
   if(ref.k==="b"&&obj.lock){shakeCell(ref.i);return;}
-  snapshot();obj.o=(obj.o+1)%4;Snd.tone(560,.05,"square",.05,700);
+  snapshot();obj.o=(obj.o+1)%4;if(sel&&sel.k===ref.k&&sel.i===ref.i)sel.rot=true;Snd.tone(560,.05,"square",.05,700);
   const pops={};if(ref.k==="b")pops[ref.i]=true;
   render(pops);
 }
@@ -1003,12 +1010,13 @@ window.addEventListener("pointerup",function(e){
   const ref=d.ref;
   if(sel&&sel.k===ref.k&&sel.i===ref.i){if(P.rot)rotate(ref);else{sel=null;render();}return;}
   if(sel){
+    if(sel.rot){sel={k:ref.k,i:ref.i};Snd.lift();rotHint();render();return;}
     if(ref.k==="b")place(sel,ref.i);
     else if(sel.k==="b")toTray(sel);
     else {sel={k:ref.k,i:ref.i};Snd.lift();render();}
     return;
   }
-  sel={k:ref.k,i:ref.i};Snd.lift();render();
+  sel={k:ref.k,i:ref.i};Snd.lift();rotHint();render();
 });
 document.addEventListener("pointerdown",function(e){
   if(e.target.closest&&(e.target.closest(".tile")||e.target.closest("button")))return;
@@ -1134,8 +1142,13 @@ document.getElementById("bNoGrim").onclick=function(){
 };
 
 let toastT=null;
-function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("on");
-  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),1500);}
+function toast(m,ms){const t=document.getElementById("toast");t.textContent=m;t.classList.add("on");
+  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),ms||1500);}
+function rotHint(){
+  if(!P||!P.rot||SAVE.rotHint)return;
+  SAVE.rotHint=true;try{Store.set("midnight-slot",SAVE);}catch(e){}
+  toast("Tap the selected frame again to rotate it (or press R)",3800);
+}
 
 const RANKS=[[.86,"Main Event Heel"],[.72,"Main Event"],[.58,"Upper Card"],
              [.42,"Midcard"],[.26,"Curtain Jerker"],[0,"Jobber"]];
@@ -1181,6 +1194,9 @@ function openCard(lv){
   const best=(SAVE.best||{})[lv.endless?"3am":lv.n];
   if(best)bits.push("best "+best);
   el("cardMeta").textContent=bits.join("  ·  ");
+  const rn=el("cardRot");
+  if(lv.rot){rn.className="rotnote";rn.textContent="↻ Rotation on — tap a selected frame again, or press R, to turn it";}
+  else{rn.className="rotnote off";rn.textContent="Frames can't be turned on this tape";}
   syncToggles();show("ovCard");
 }
 function buildGuide(){
